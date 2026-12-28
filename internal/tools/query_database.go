@@ -285,10 +285,16 @@ func parenDepthAt(s string, pos int) int {
 
 // QueryDatabaseTool creates the query_database tool
 func QueryDatabaseTool(dbClient *database.Client) Tool {
+	return queryDatabaseTool(dbClient, dbClient != nil && dbClient.AllowWrites())
+}
+
+// queryDatabaseTool creates the query_database tool, advertising write access
+// as told: a definition that covers several databases has no single client to
+// ask. What a query may actually do depends on dbClient alone.
+func queryDatabaseTool(dbClient *database.Client, advertiseWrites bool) Tool {
 	// Determine the write access description based on configuration
 	writeAccessDesc := "All queries run in READ-ONLY transactions; data modifications are not permitted"
-	allowWrites := dbClient != nil && dbClient.AllowWrites()
-	if allowWrites {
+	if advertiseWrites {
 		writeAccessDesc = `⚠️ WRITE ACCESS ENABLED: This database connection allows data modifications.
   INSERT, UPDATE, DELETE, DROP, and other write operations ARE PERMITTED.
   Exercise extreme caution when executing queries that modify data.`
@@ -299,7 +305,7 @@ func QueryDatabaseTool(dbClient *database.Client) Tool {
 	// open-world, because arbitrary SQL can reach other servers through
 	// extensions such as dblink or postgres_fdw.
 	annotations := readOnlyAnnotations(true)
-	if allowWrites {
+	if advertiseWrites {
 		annotations = writeAnnotations(true)
 	}
 

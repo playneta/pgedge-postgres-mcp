@@ -178,6 +178,38 @@ When enabled, the LLM has access to two additional tools:
 - `list_database_connections`: Lists databases available for switching
 - `select_database_connection`: Switches to a specified database
 
+#### Naming the Database in Each Call
+
+The current database belongs to a token, not to an MCP session. When
+several clients share a token, for example behind an MCP gateway, or when
+authentication is disabled, a switch made by one client changes the
+database for all of them. Parallel agents in one session are affected in
+the same way.
+
+To avoid this, make each call name the database it runs on:
+
+```yaml
+builtins:
+  tools:
+    per_request_database: true
+```
+
+With this option:
+
+- `query_database`, `get_schema_info`, `similarity_search`,
+  `execute_explain`, `count_rows` and custom tools take a required
+  `database` parameter. A call without it is refused with a list of the
+  available names.
+- `list_database_connections` is available, whatever
+  `llm_connection_selection` says, and `select_database_connection` is not.
+- Databases added by a configuration reload can be used at once.
+- A custom tool cannot define its own `database` parameter.
+
+Access controls, including `available_to_users`, token bindings and
+`allow_llm_switching`, apply to the named database. The `read_resource`
+tool still reads from the current database, which is the first configured
+one unless a client switches it.
+
 #### Excluding Databases from LLM Switching
 
 You can prevent specific databases from being visible to LLM switching
@@ -374,6 +406,7 @@ LLM database switching behavior.
 | Setting | Scope | Default | Purpose |
 |---|---|---|---|
 | `llm_connection_selection` | Global | `false` | Enables the LLM database switching tools. |
+| `per_request_database` | Global | `false` | Makes each database tool call name its database. |
 | `allow_llm_switching` | Per-database | `true` | Controls whether the LLM can see and switch to the database. |
 
 ### Decision Flow

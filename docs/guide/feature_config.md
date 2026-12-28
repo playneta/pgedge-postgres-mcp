@@ -18,6 +18,7 @@ builtins:
     search_knowledgebase: true  # Search documentation knowledgebase
     count_rows: true            # Count table rows
     llm_connection_selection: false  # LLM database switching (disabled by default)
+    per_request_database: false      # Name the database in each call (disabled by default)
   resources:
     system_info: true           # pg://system_info
   prompts:
@@ -36,6 +37,9 @@ builtins:
       `select_database_connection` tools that allow the LLM to switch between
       configured databases. Use `allow_llm_switching: false` on individual
       database connections to exclude them from LLM switching.
+    - The `per_request_database` option adds a required `database` parameter
+      to the database tools; see
+      [Naming the Database in Each Call](multiple_db_config.md#naming-the-database-in-each-call).
 
 ## Using Environment Variables
 
@@ -58,6 +62,7 @@ the configuration file value (or the built-in default) is used.
 | `search_knowledgebase` tool | `PGEDGE_BUILTIN_TOOL_SEARCH_KNOWLEDGEBASE` |
 | `count_rows` tool | `PGEDGE_BUILTIN_TOOL_COUNT_ROWS` |
 | `llm_connection_selection` tools | `PGEDGE_BUILTIN_TOOL_LLM_CONNECTION_SELECTION` |
+| `per_request_database` option | `PGEDGE_BUILTIN_TOOL_PER_REQUEST_DATABASE` |
 | `pg://system_info` resource | `PGEDGE_BUILTIN_RESOURCE_SYSTEM_INFO` |
 | `explore-database` prompt | `PGEDGE_BUILTIN_PROMPT_EXPLORE_DATABASE` |
 | `setup-semantic-search` prompt | `PGEDGE_BUILTIN_PROMPT_SETUP_SEMANTIC_SEARCH` |

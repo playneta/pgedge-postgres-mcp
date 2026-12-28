@@ -9,6 +9,12 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- New `builtins.tools.per_request_database` option, off by default. It adds
+  a required `database` parameter to the database tools, so that clients
+  sharing a token no longer change each other's current database.
+
 ## [1.2.0] - 2026-12-03
 
 ### Security

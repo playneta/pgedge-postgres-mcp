@@ -69,11 +69,14 @@ func (p *ContextAwareProvider) registerStatelessTools(registry *Registry) {
 		registry.Register("search_knowledgebase", SearchKnowledgebaseTool(p.cfg.Knowledgebase.DatabasePath, p.cfg))
 	}
 
-	// LLM connection selection tools (disabled by default for security)
-	// Both tools are controlled by a single config option
+	// LLM connection selection tools (disabled by default for security).
+	// With per_request_database there is no current database to switch, so
+	// only the list is offered.
 	if p.cfg.Builtins.Tools.IsToolEnabled("list_database_connections") {
 		registry.Register("list_database_connections", ListDatabaseConnectionsTool(
 			p.clientManager, p.accessChecker, p.cfg))
+	}
+	if p.cfg.Builtins.Tools.IsToolEnabled("select_database_connection") {
 		registry.Register("select_database_connection", SelectDatabaseConnectionTool(
 			p.clientManager, p.accessChecker, p.cfg))
 	}
@@ -82,19 +85,19 @@ func (p *ContextAwareProvider) registerStatelessTools(registry *Registry) {
 // registerDatabaseTools registers all database-dependent tools
 func (p *ContextAwareProvider) registerDatabaseTools(registry *Registry, client *database.Client) {
 	if p.cfg.Builtins.Tools.IsToolEnabled("query_database") {
-		registry.Register("query_database", QueryDatabaseTool(client))
+		p.registerDatabaseTool(registry, "query_database", QueryDatabaseTool(client))
 	}
 	if p.cfg.Builtins.Tools.IsToolEnabled("get_schema_info") {
-		registry.Register("get_schema_info", GetSchemaInfoTool(client))
+		p.registerDatabaseTool(registry, "get_schema_info", GetSchemaInfoTool(client))
 	}
 	if p.cfg.Builtins.Tools.IsToolEnabled("similarity_search") {
-		registry.Register("similarity_search", SimilaritySearchTool(client, p.cfg))
+		p.registerDatabaseTool(registry, "similarity_search", SimilaritySearchTool(client, p.cfg))
 	}
 	if p.cfg.Builtins.Tools.IsToolEnabled("execute_explain") {
-		registry.Register("execute_explain", ExecuteExplainTool(client))
+		p.registerDatabaseTool(registry, "execute_explain", ExecuteExplainTool(client))
 	}
 	if p.cfg.Builtins.Tools.IsToolEnabled("count_rows") {
-		registry.Register("count_rows", CountRowsTool(client))
+		p.registerDatabaseTool(registry, "count_rows", CountRowsTool(client))
 	}
 
 	// Register custom tools
@@ -121,7 +124,7 @@ func (p *ContextAwareProvider) registerCustomTools(registry *Registry, client *d
 			continue
 		}
 		tool := executor.CreateTool(def)
-		registry.Register(def.Name, tool)
+		p.registerDatabaseTool(registry, def.Name, tool)
 	}
 }
 
@@ -168,6 +171,11 @@ func (p *ContextAwareProvider) getAllowedPLLanguagesUnion() []string {
 
 // RegisterCustomTool adds a custom tool definition to be registered with each database client
 func (p *ContextAwareProvider) RegisterCustomTool(def definitions.ToolDefinition) error {
+	// The parameter naming the database would hide the tool's own
+	if _, clash := def.InputSchema.Properties[databaseParam]; clash && p.cfg.Builtins.Tools.IsPerRequestDatabase() {
+		return fmt.Errorf("custom tool '%s' has a parameter named '%s', which per_request_database reserves", def.Name, databaseParam)
+	}
+
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
@@ -189,7 +197,7 @@ func (p *ContextAwareProvider) RegisterCustomTool(def definitions.ToolDefinition
 	// Register in base registry for discovery (with nil client)
 	executor := NewCustomToolExecutor(nil, p.getAllowedPLLanguagesUnion())
 	tool := executor.CreateTool(def)
-	p.baseRegistry.Register(def.Name, tool)
+	p.registerDatabaseTool(p.baseRegistry, def.Name, tool)
 
 	return nil
 }
@@ -279,6 +287,11 @@ func (p *ContextAwareProvider) List() []mcp.Tool {
 // This ensures tools like query_database have accurate descriptions
 // based on the current database's write access status
 func (p *ContextAwareProvider) ListContext(ctx context.Context) []mcp.Tool {
+	// There is no current database to describe when each call names its own
+	if p.cfg.Builtins.Tools.IsPerRequestDatabase() {
+		return p.listPerRequest(ctx)
+	}
+
 	// Try to get the database client for this context
 	dbClient, err := p.getClient(ctx)
 	if err != nil {
@@ -387,6 +400,11 @@ func (p *ContextAwareProvider) Execute(ctx context.Context, name string, args ma
 	if statelessTools[name] {
 		// Execute from base registry (no database client needed)
 		return p.baseRegistry.Execute(ctx, name, args)
+	}
+
+	// Each call names its own database, so the current one is not consulted
+	if p.cfg.Builtins.Tools.IsPerRequestDatabase() {
+		return p.executeOnRequestedDatabase(ctx, name, args)
 	}
 
 	// Get the appropriate database client for this request

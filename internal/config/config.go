@@ -92,6 +92,13 @@ type ToolsConfig struct {
 	SearchKnowledgebase    *bool `yaml:"search_knowledgebase"`     // Search knowledgebase (default: true)
 	CountRows              *bool `yaml:"count_rows"`               // Count table rows (default: true)
 	LLMConnectionSelection *bool `yaml:"llm_connection_selection"` // LLM can list/switch databases (default: false)
+	PerRequestDatabase     *bool `yaml:"per_request_database"`     // Database tools take the database as a parameter (default: false)
+}
+
+// IsPerRequestDatabase reports whether each database tool call names the
+// database it runs on, instead of using the current one (default: false).
+func (c *ToolsConfig) IsPerRequestDatabase() bool {
+	return c.PerRequestDatabase != nil && *c.PerRequestDatabase
 }
 
 // ResourcesConfig holds configuration for enabling/disabling built-in resources
@@ -126,9 +133,12 @@ func (c *ToolsConfig) IsToolEnabled(toolName string) bool {
 		return c.SearchKnowledgebase == nil || *c.SearchKnowledgebase
 	case "count_rows":
 		return c.CountRows == nil || *c.CountRows
-	case "list_database_connections", "select_database_connection":
-		// Both tools controlled by single config option (disabled by default)
-		return c.LLMConnectionSelection != nil && *c.LLMConnectionSelection
+	case "list_database_connections":
+		// Callers that name the database need to know the names
+		return c.IsPerRequestDatabase() || (c.LLMConnectionSelection != nil && *c.LLMConnectionSelection)
+	case "select_database_connection":
+		// Nothing to switch when each call names its database
+		return !c.IsPerRequestDatabase() && c.LLMConnectionSelection != nil && *c.LLMConnectionSelection
 	default:
 		return true // Unknown tools are enabled by default
 	}
@@ -1204,6 +1214,9 @@ func mergeConfig(dest, src *Config) {
 	if src.Builtins.Tools.LLMConnectionSelection != nil {
 		dest.Builtins.Tools.LLMConnectionSelection = src.Builtins.Tools.LLMConnectionSelection
 	}
+	if src.Builtins.Tools.PerRequestDatabase != nil {
+		dest.Builtins.Tools.PerRequestDatabase = src.Builtins.Tools.PerRequestDatabase
+	}
 	// Resources
 	if src.Builtins.Resources.SystemInfo != nil {
 		dest.Builtins.Resources.SystemInfo = src.Builtins.Resources.SystemInfo
@@ -1574,6 +1587,7 @@ func applyEnvironmentVariables(cfg *Config) {
 	setBoolPtrFromEnv(&cfg.Builtins.Tools.SearchKnowledgebase, "PGEDGE_BUILTIN_TOOL_SEARCH_KNOWLEDGEBASE")
 	setBoolPtrFromEnv(&cfg.Builtins.Tools.CountRows, "PGEDGE_BUILTIN_TOOL_COUNT_ROWS")
 	setBoolPtrFromEnv(&cfg.Builtins.Tools.LLMConnectionSelection, "PGEDGE_BUILTIN_TOOL_LLM_CONNECTION_SELECTION")
+	setBoolPtrFromEnv(&cfg.Builtins.Tools.PerRequestDatabase, "PGEDGE_BUILTIN_TOOL_PER_REQUEST_DATABASE")
 	// Resources
 	setBoolPtrFromEnv(&cfg.Builtins.Resources.SystemInfo, "PGEDGE_BUILTIN_RESOURCE_SYSTEM_INFO")
 	// Prompts

@@ -135,7 +135,9 @@ func ListDatabaseConnectionsTool(
 	accessChecker *auth.DatabaseAccessChecker,
 	cfg *config.Config,
 ) Tool {
-	return Tool{
+	perRequest := cfg.Builtins.Tools.IsPerRequestDatabase()
+
+	tool := Tool{
 		Definition: mcp.Tool{
 			Name:        "list_database_connections",
 			Annotations: readOnlyAnnotations(false),
@@ -171,7 +173,11 @@ status "unavailable" will be connected on demand when selected.`,
 			}
 
 			llmAccessible := getLLMAccessibleDatabases(ctx, clientManager, accessChecker)
-			current := getEffectiveCurrentDB(tokenHash, clientManager, llmAccessible)
+			current := ""
+			if !perRequest {
+				// Reporting one would suggest that calls default to it
+				current = getEffectiveCurrentDB(tokenHash, clientManager, llmAccessible)
+			}
 
 			statusFunc := func(dbName string) string {
 				if clientManager.IsConnected(tokenHash, dbName) {
@@ -183,6 +189,10 @@ status "unavailable" will be connected on demand when selected.`,
 			return buildDatabaseListResponse(llmAccessible, current, statusFunc)
 		},
 	}
+	if perRequest {
+		tool.Definition.Description = perRequestListDescription
+	}
+	return tool
 }
 
 // SelectDatabaseConnectionTool creates a tool for switching database connections

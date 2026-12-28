@@ -267,6 +267,7 @@ for details.
 | `builtins.tools.search_knowledgebase` | N/A | `PGEDGE_BUILTIN_TOOL_SEARCH_KNOWLEDGEBASE` | Enable search_knowledgebase tool (default: true) |
 | `builtins.tools.count_rows` | N/A | `PGEDGE_BUILTIN_TOOL_COUNT_ROWS` | Enable count_rows tool (default: true) |
 | `builtins.tools.llm_connection_selection` | N/A | `PGEDGE_BUILTIN_TOOL_LLM_CONNECTION_SELECTION` | Enable LLM database switching tools (default: false) |
+| `builtins.tools.per_request_database` | N/A | `PGEDGE_BUILTIN_TOOL_PER_REQUEST_DATABASE` | Add a required `database` parameter to the database tools (default: false) |
 | `builtins.resources.system_info` | N/A | `PGEDGE_BUILTIN_RESOURCE_SYSTEM_INFO` | Enable pg://system_info resource (default: true) |
 | `builtins.prompts.explore_database` | N/A | `PGEDGE_BUILTIN_PROMPT_EXPLORE_DATABASE` | Enable explore-database prompt (default: true) |
 | `builtins.prompts.setup_semantic_search` | N/A | `PGEDGE_BUILTIN_PROMPT_SETUP_SEMANTIC_SEARCH` | Enable setup-semantic-search prompt (default: true) |
