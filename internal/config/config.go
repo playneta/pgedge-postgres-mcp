@@ -16,6 +16,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -385,6 +386,13 @@ type NamedDatabaseConfig struct {
 	Host     string `yaml:"host"`     // Database host (default: localhost)
 	Port     int    `yaml:"port"`     // Database port (default: 5432)
 	Database string `yaml:"database"` // Database name (default: postgres)
+
+	// DatabasePattern turns the entry into a template: every database on the
+	// server whose name matches gets a connection named "<name>/<database>".
+	// Syntax is that of path.Match. Database is then only the one connected
+	// to for the search.
+	DatabasePattern string `yaml:"database_pattern,omitempty"`
+
 	User     string `yaml:"user"`     // Database user (required)
 	Password string `yaml:"password"` // Database password (optional, will use PGEDGE_DB_PASSWORD env var or .pgpass if not set)
 	SSLMode  string `yaml:"sslmode"`  // SSL mode: disable, require, verify-ca, verify-full (default: prefer)
@@ -554,6 +562,12 @@ func (cfg *NamedDatabaseConfig) Validate() error {
 				cfg.Name, i, h.Port,
 			)
 		}
+	}
+
+	// A malformed pattern would otherwise only surface as a failed search
+	if _, err := path.Match(cfg.DatabasePattern, ""); err != nil {
+		return fmt.Errorf("database %q: invalid database_pattern %q: %w",
+			cfg.Name, cfg.DatabasePattern, err)
 	}
 
 	// target_session_attrs only valid with multi-host

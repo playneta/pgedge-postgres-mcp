@@ -111,18 +111,8 @@ func (cm *ClientManager) GetClientForDatabase(tokenHash, dbName string) (*Client
 		return nil, fmt.Errorf("database '%s' not configured", dbName)
 	}
 
-	// Create new client (write lock)
-	cm.mu.Lock()
-	defer cm.mu.Unlock()
-
-	// Double-check after acquiring write lock
-	if tokenClients, exists := cm.clients[tokenHash]; exists {
-		if client, exists := tokenClients[dbName]; exists && !client.IsClosed() {
-			return client, nil
-		}
-	}
-
-	// Create and initialize new client with database configuration
+	// Connect without the lock: every tool call takes it, so a server that is
+	// slow to answer would otherwise stall the calls to all the others.
 	client := NewClient(dbConfig)
 	if err := client.Connect(); err != nil {
 		return nil, fmt.Errorf("failed to connect to database '%s': %w", dbName, err)
@@ -131,6 +121,23 @@ func (cm *ClientManager) GetClientForDatabase(tokenHash, dbName string) (*Client
 	if err := client.LoadMetadata(); err != nil {
 		client.Close()
 		return nil, fmt.Errorf("failed to load metadata for database '%s': %w", dbName, err)
+	}
+
+	var detached []*Client
+	defer closeDetached(&detached)
+	cm.mu.Lock()
+	defer cm.mu.Unlock()
+
+	// A concurrent call may have connected first
+	if existing, exists := cm.clients[tokenHash][dbName]; exists && !existing.IsClosed() {
+		detached = append(detached, client)
+		return existing, nil
+	}
+
+	// A reload may have removed or changed the database in the meantime
+	if current := cm.dbConfigs[dbName]; current == nil || databaseConfigChanged(dbConfig, current) {
+		detached = append(detached, client)
+		return nil, fmt.Errorf("configuration of database '%s' changed while connecting, try again", dbName)
 	}
 
 	// Ensure token's client map exists

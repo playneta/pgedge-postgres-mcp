@@ -659,14 +659,21 @@ func main() {
 		defer anonymousRateLimiter.Stop()
 	}
 
+	// Databases named in the configuration. Those behind a database_pattern
+	// are found below and connected to on demand, not at startup.
+	staticDBs := database.StaticDatabases(cfg.Databases)
+
 	// Get the first database configuration (if any)
 	var firstDB *config.NamedDatabaseConfig
-	if len(cfg.Databases) > 0 {
-		firstDB = &cfg.Databases[0]
+	if len(staticDBs) > 0 {
+		firstDB = &staticDBs[0]
 	}
 
 	// Initialize client manager for database connections with all database configurations
-	clientManager := database.NewClientManager(cfg.Databases)
+	clientManager := database.NewClientManager(staticDBs)
+	discovery := database.NewDiscovery(clientManager, cfg.Databases)
+	discovery.Refresh(ctx)
+	go discovery.Run(ctx)
 
 	// Determine authentication mode
 	authEnabled := cfg.HTTP.Enabled && cfg.HTTP.Auth.Enabled
@@ -680,8 +687,8 @@ func main() {
 		// if no databases are reachable. Lazy reconnection in
 		// GetClientForDatabase / GetOrCreateClient will retry on demand.
 		var firstConnected *database.Client
-		for i := range cfg.Databases {
-			db := &cfg.Databases[i]
+		for i := range staticDBs {
+			db := &staticDBs[i]
 			if db.User == "" {
 				continue
 			}
@@ -1355,7 +1362,7 @@ func main() {
 
 		// Register callback to update client manager when databases change
 		reloadableCfg.OnReload(func(newCfg *config.Config) {
-			clientManager.UpdateDatabaseConfigs(newCfg.Databases)
+			discovery.SetDatabases(ctx, newCfg.Databases)
 		})
 
 		// trace_metadata_only can change on a running server: unlike
