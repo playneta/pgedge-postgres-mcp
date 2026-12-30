@@ -210,6 +210,35 @@ Access controls, including `available_to_users`, token bindings and
 tool still reads from the current database, which is the first configured
 one unless a client switches it.
 
+#### Connecting to Every Database on a Server
+
+When databases are created on a server regularly, name them by a pattern
+instead of adding an entry for each:
+
+```yaml
+databases:
+  - name: "apps"
+    host: "apps-db.example.com"
+    database: "postgres"
+    database_pattern: "app_*"
+    user: "reader"
+```
+
+Each matching database becomes a connection named after the entry and the
+database, such as `apps/app_billing`, with the other settings of the entry.
+The limits on pool size apply to each connection, not to the entry.
+
+- The pattern accepts `*`, `?` and `[a-z]`, and must match the whole name.
+- The server connects to `database` (default: `postgres`) to list the
+  databases. Templates and databases the user may not connect to are left
+  out.
+- The list is refreshed every minute. If the server does not answer, the
+  databases found before are kept.
+- A matching database is connected to on its first use, not at startup.
+- `available_to_users`, `allow_llm_switching` and `allow_writes` apply to
+  every matching database. `allowed_pl_languages` does not: custom tools may
+  use only `plpgsql` there.
+
 #### Excluding Databases from LLM Switching
 
 You can prevent specific databases from being visible to LLM switching

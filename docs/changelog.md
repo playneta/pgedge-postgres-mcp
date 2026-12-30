@@ -14,6 +14,14 @@ and this project adheres to
 - New `builtins.tools.per_request_database` option, off by default. It adds
   a required `database` parameter to the database tools, so that clients
   sharing a token no longer change each other's current database.
+- New `databases[].database_pattern` option. The entry stands for every
+  database on the server whose name matches, and picks up databases created
+  or dropped later without a reload.
+
+### Fixed
+
+- A database that is slow to connect no longer stalls the tool calls on all
+  other databases.
 
 ## [1.2.0] - 2026-12-03
 

@@ -2561,3 +2561,12 @@ http:
 		t.Fatalf("got %v", err)
 	}
 }
+
+func TestNamedDatabaseConfigValidate_DatabasePattern(t *testing.T) {
+	for pattern, valid := range map[string]bool{"": true, "app_*": true, "app_[a": false} {
+		cfg := NamedDatabaseConfig{Name: "apps", Host: "localhost", DatabasePattern: pattern}
+		if err := cfg.Validate(); (err == nil) != valid {
+			t.Errorf("Validate() with pattern %q: err = %v, want valid = %v", pattern, err, valid)
+		}
+	}
+}
